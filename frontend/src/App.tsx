@@ -1,6 +1,7 @@
 import { lazy, Suspense, useCallback, useRef, useState } from 'react'
 import { planTrip, type Plan, type TripRequest } from './api'
 import HeatControls from './components/HeatControls'
+import MapErrorBoundary from './components/MapErrorBoundary'
 import RouteList, { LevelLegend, SampleTable } from './components/RouteList'
 import TripForm from './components/TripForm'
 import type { HeatVariable } from './heat'
@@ -92,16 +93,18 @@ export default function App() {
       </aside>
 
       <main className="relative h-[70vh] min-h-[420px] flex-1 md:h-full">
-        <Suspense fallback={<div className="h-full w-full bg-slate-200" />}>
-          <TripMap
-            plan={plan}
-            selectedId={selectedId}
-            heatVariable={heatVariable}
-            heatHour={heatHour}
-            showHeat={showHeat}
-            onSelect={setSelectedId}
-          />
-        </Suspense>
+        <MapErrorBoundary>
+          <Suspense fallback={<div className="h-full w-full bg-slate-200" />}>
+            <TripMap
+              plan={plan}
+              selectedId={selectedId}
+              heatVariable={heatVariable}
+              heatHour={heatHour}
+              showHeat={showHeat}
+              onSelect={setSelectedId}
+            />
+          </Suspense>
+        </MapErrorBoundary>
         {plan && (
           <div className="absolute inset-x-3 bottom-3 md:right-auto md:left-3 md:w-[480px]">
             <HeatControls

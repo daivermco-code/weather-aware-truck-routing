@@ -9,7 +9,7 @@ import {
   type GeoJSONSource,
   type MapLayerMouseEvent,
 } from 'maplibre-gl'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useEffectEvent, useRef, useState } from 'react'
 import type { Plan, RouteOption, Sample } from '../api'
 import { LEVEL_COLORS, formatTime } from '../format'
 import { heatColor, heatFeatures, type HeatVariable } from '../heat'
@@ -70,13 +70,9 @@ export default function TripMap({ plan, selectedId, heatVariable, heatHour, show
   const containerRef = useRef<HTMLDivElement>(null)
   const mapRef = useRef<MapLibreMap | null>(null)
   const trucksRef = useRef<Marker[]>([])
-  const onSelectRef = useRef(onSelect)
+  const selectRoute = useEffectEvent((id: string) => onSelect(id))
   const [ready, setReady] = useState(false)
   const [webgl2] = useState(() => Boolean(document.createElement('canvas').getContext('webgl2')))
-
-  useEffect(() => {
-    onSelectRef.current = onSelect
-  }, [onSelect])
 
   // Create the map and its empty layers once.
   useEffect(() => {
@@ -150,7 +146,7 @@ export default function TripMap({ plan, selectedId, heatVariable, heatHour, show
       })
       map.on('click', 'routes', (e: MapLayerMouseEvent) => {
         const id = e.features?.[0]?.properties.id
-        if (id) onSelectRef.current(id)
+        if (id) selectRoute(id)
       })
       map.on('mouseenter', 'routes', () => (map.getCanvas().style.cursor = 'pointer'))
       map.on('mouseleave', 'routes', () => (map.getCanvas().style.cursor = ''))

@@ -80,7 +80,8 @@ async function readError(resp: Response) {
 export async function searchPlaces(query: string, signal?: AbortSignal): Promise<Place[]> {
   const resp = await fetch(`/api/geocode?q=${encodeURIComponent(query)}`, { signal })
   if (!resp.ok) throw new Error(await readError(resp))
-  return (await resp.json()).results
+  const body = (await resp.json()) as { results: Place[] }
+  return body.results
 }
 
 export async function planTrip(trip: TripRequest, signal?: AbortSignal): Promise<Plan> {
@@ -99,5 +100,5 @@ export async function planTrip(trip: TripRequest, signal?: AbortSignal): Promise
     }),
   })
   if (!resp.ok) throw new Error(await readError(resp))
-  return resp.json()
+  return (await resp.json()) as Plan
 }
