@@ -12,6 +12,21 @@ if not SECRET_KEY:
 
 ALLOWED_HOSTS = [h for h in os.environ.get("DJANGO_ALLOWED_HOSTS", "localhost,127.0.0.1").split(",") if h]
 
+# Vercel terminates HTTPS and forwards the original scheme in this header.
+SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
+SECURE_SSL_REDIRECT = not DEBUG
+SECURE_HSTS_SECONDS = 0 if DEBUG else 31_536_000
+
+SILENCED_SYSTEM_CHECKS = [
+    # The API sets no cookies and has no sessions or logins, so CSRF
+    # protection has nothing to guard.
+    "security.W003",
+    # Subdomains and HSTS preload belong to whoever owns the domain
+    # (vercel.app already has both).
+    "security.W005",
+    "security.W021",
+]
+
 INSTALLED_APPS = [
     "routing",
 ]
@@ -20,6 +35,7 @@ MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
     "django.middleware.gzip.GZipMiddleware",
     "django.middleware.common.CommonMiddleware",
+    "django.middleware.clickjacking.XFrameOptionsMiddleware",
 ]
 
 ROOT_URLCONF = "config.urls"
