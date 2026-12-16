@@ -29,28 +29,30 @@ def _grid(routes):
     return size, cells
 
 
-# How the best route beats another one, by the first criterion where they differ.
-WHY = (
-    "fewer No Travel miles than {}",
-    "fewer Severe miles than {}",
-    "fewer High miles than {}",
-    "lower average risk than {}",
-    "same risk as {} but faster",
-)
+def _beats(best, other, other_id):
+    """How the best route beats another one, by the first criterion where they differ."""
+    checks = (
+        ("No Travel miles", best.no_travel_miles, other.no_travel_miles),
+        ("Severe miles", best.severe_miles, other.severe_miles),
+        ("High miles", best.high_miles, other.high_miles),
+    )
+    for name, mine, theirs in checks:
+        if round(mine, 1) != round(theirs, 1):
+            return f"fewer {name} than {other_id} ({mine:.0f} vs {theirs:.0f})"
+    if round(best.average_risk, 3) != round(other.average_risk, 3):
+        return f"lower average risk than {other_id} ({best.average_risk:.2f} vs {other.average_risk:.2f})"
+    minutes = round((other.duration_s - best.duration_s) / 60)
+    if minutes > 0:
+        return f"same risk as {other_id} but {minutes} min faster"
+    return f"tied with {other_id}"
 
 
 def _why(scores, best, ids):
     """Plain-English reason the best route beats each of the others."""
-    reasons = {}
-    for i, score in enumerate(scores):
-        if i == best:
-            continue
-        pairs = zip(WHY, scores[best].sort_key(), score.sort_key(), strict=True)
-        reason = next((r for r, a, b in pairs if a != b), "tied with {}")
-        reasons.setdefault(reason, []).append(ids[i])
+    reasons = [_beats(scores[best], score, ids[i]) for i, score in enumerate(scores) if i != best]
     if not reasons:
         return "Only route found"
-    text = "; ".join(r.format(" and ".join(route_ids)) for r, route_ids in reasons.items())
+    text = "; ".join(reasons)
     return text[0].upper() + text[1:]
 
 

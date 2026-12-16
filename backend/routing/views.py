@@ -16,6 +16,8 @@ from .weather import WeatherError
 log = logging.getLogger(__name__)
 
 PHOTON_URL = "https://photon.komoot.io/api/"
+# Each plan can cost a few hundred forecast lookups on a shared free quota.
+PLANS_PER_MINUTE = 10
 NORTH_AMERICA = "-170,14,-50,72"
 
 
@@ -67,8 +69,28 @@ def geocode(request):
     return JsonResponse({"results": results})
 
 
+def _client_ip(request):
+    # Vercel sets X-Forwarded-For itself; the first address is the client.
+    forwarded = request.META.get("HTTP_X_FORWARDED_FOR", "")
+    return forwarded.split(",")[0].strip() or request.META.get("REMOTE_ADDR", "")
+
+
+def _too_many_plans(ip):
+    """Fixed one-minute window per IP. The cache is per instance, so this is a soft limit."""
+    key = f"plans:{quote(ip)}"
+    cache.add(key, 0, 60)
+    try:
+        count = cache.incr(key)
+    except ValueError:  # the key expired between add and incr
+        cache.set(key, 1, 60)
+        count = 1
+    return count > PLANS_PER_MINUTE
+
+
 @require_POST
 def plan(request):
+    if _too_many_plans(_client_ip(request)):
+        return JsonResponse({"error": "Too many searches. Wait a minute and try again."}, status=429)
     try:
         data = json.loads(request.body)
     except ValueError:  # bad JSON or bad UTF-8

@@ -69,6 +69,14 @@ class GeocodeViewTests(SimpleTestCase):
 
 
 class PlanViewErrorTests(SimpleTestCase):
+    def setUp(self):
+        cache.clear()
+
+    @patch("routing.views.PLANS_PER_MINUTE", 2)
+    def test_too_many_plans_from_one_ip_get_a_429(self):
+        codes = [self.client.post("/api/plan", "{}", content_type="application/json").status_code for _ in range(3)]
+        self.assertEqual(codes, [400, 400, 429])
+
     def test_invalid_utf8_body_is_a_400(self):
         resp = self.client.post("/api/plan", b"\xff\xfe", content_type="application/json")
         self.assertEqual(resp.status_code, 400)

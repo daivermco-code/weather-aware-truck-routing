@@ -2,6 +2,7 @@ import json
 from datetime import UTC, datetime, timedelta
 from unittest.mock import patch
 
+from django.core.cache import cache
 from django.test import SimpleTestCase
 
 from routing.planner import plan_trip
@@ -43,13 +44,13 @@ class PlannerTests(SimpleTestCase):
         routes = [straight_route(-97.0, 3, "fast"), straight_route(-99.0, 4, "slow")]
         result = self.plan(routes, fake_forecasts())
         self.assertEqual(result["recommended"], "A")
-        self.assertEqual(result["why"], "Same risk as B but faster")
+        self.assertEqual(result["why"], "Same risk as B but 60 min faster")
 
     def test_wind_on_the_fast_route_moves_the_recommendation(self):
         routes = [straight_route(-97.0, 3, "fast"), straight_route(-99.0, 4, "slow")]
         result = self.plan(routes, fake_forecasts(windy_lon=-97.0), load_lb=42_000)
         self.assertEqual(result["recommended"], "B")
-        self.assertEqual(result["why"], "Fewer Severe miles than A")
+        self.assertEqual(result["why"], "Fewer Severe miles than A (0 vs 138)")
         fast = result["routes"][0]
         self.assertTrue(all(s["level"] == "Severe" for s in fast["samples"]))
         self.assertEqual(fast["samples"][0]["cause"], "wind")
@@ -70,7 +71,7 @@ class PlannerTests(SimpleTestCase):
         routes = [straight_route(-97.0, 3, "fast"), straight_route(-99.0, 4, "slow"), straight_route(-101.0, 5, "")]
         result = self.plan(routes, fake_forecasts(windy_lon=-97.0), load_lb=0)
         self.assertEqual(result["recommended"], "B")
-        self.assertEqual(result["why"], "Fewer High miles than A; same risk as C but faster")
+        self.assertEqual(result["why"], "Fewer High miles than A (0 vs 138); same risk as C but 60 min faster")
 
     def test_heatmap_has_49_hours_per_cell(self):
         result = self.plan([straight_route(-97.0, 3, "fast")], fake_forecasts())
@@ -82,6 +83,9 @@ class PlannerTests(SimpleTestCase):
 
 
 class PlanViewTests(SimpleTestCase):
+    def setUp(self):
+        cache.clear()
+
     def post(self, **overrides):
         body = {
             "origin_lat": 30,
