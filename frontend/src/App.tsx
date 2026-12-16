@@ -92,21 +92,29 @@ export default function App() {
         )}
       </aside>
 
-      <main className="relative h-[70vh] min-h-[420px] flex-1 md:h-full">
-        <MapErrorBoundary>
-          <Suspense fallback={<div className="h-full w-full bg-slate-200" />}>
-            <TripMap
-              plan={plan}
-              selectedId={selectedId}
-              heatVariable={heatVariable}
-              heatHour={heatHour}
-              showHeat={showHeat}
-              onSelect={setSelectedId}
-            />
-          </Suspense>
-        </MapErrorBoundary>
+      <main className="flex flex-1 flex-col md:relative md:h-full">
+        <div className="relative h-[65vh] min-h-[380px] md:h-full">
+          <MapErrorBoundary>
+            <Suspense fallback={<div className="h-full w-full bg-slate-200" />}>
+              <TripMap
+                plan={plan}
+                selectedId={selectedId}
+                heatVariable={heatVariable}
+                heatHour={heatHour}
+                showHeat={showHeat}
+                onSelect={setSelectedId}
+              />
+            </Suspense>
+          </MapErrorBoundary>
+          {loading && !plan && (
+            <div className="absolute inset-0 grid place-items-center bg-white/40 text-sm font-medium text-slate-700">
+              Checking routes and weather…
+            </div>
+          )}
+        </div>
+        {/* Below the map on phones, floating over it on wider screens. */}
         {plan && (
-          <div className="absolute inset-x-3 bottom-3 md:right-auto md:left-3 md:w-[480px]">
+          <div className="p-3 md:absolute md:bottom-3 md:left-3 md:w-[480px] md:p-0">
             <HeatControls
               start={plan.heatmap.start}
               maxHour={plan.heatmap.hours - 1}
@@ -117,11 +125,6 @@ export default function App() {
               onVariable={setHeatVariable}
               onVisible={setShowHeat}
             />
-          </div>
-        )}
-        {loading && !plan && (
-          <div className="absolute inset-0 grid place-items-center bg-white/40 text-sm font-medium text-slate-700">
-            Checking routes and weather…
           </div>
         )}
       </main>

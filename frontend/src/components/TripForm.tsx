@@ -75,7 +75,7 @@ export default function TripForm({ loading, onSubmit, onIntervalChange }: Props)
         onChange={setDestination}
       />
 
-      <div className="grid grid-cols-[1fr_8.5rem] gap-3">
+      <div className="grid grid-cols-[minmax(0,1fr)_8rem] gap-3">
         <label className="block">
           <span className="mb-1 block text-xs font-medium text-slate-600">Departure ({timeZoneName()})</span>
           <input
@@ -83,7 +83,7 @@ export default function TripForm({ loading, onSubmit, onIntervalChange }: Props)
             required
             value={departure}
             onChange={(e) => setDeparture(e.target.value)}
-            className="w-full rounded-md border border-slate-300 bg-white px-2 py-2 text-sm outline-none focus:border-slate-500 focus:ring-2 focus:ring-slate-200"
+            className="w-full min-w-0 rounded-md border border-slate-300 bg-white px-2 py-2 text-sm outline-none focus:border-slate-500 focus:ring-2 focus:ring-slate-200"
           />
         </label>
         <label className="block">
@@ -96,7 +96,7 @@ export default function TripForm({ loading, onSubmit, onIntervalChange }: Props)
             step={500}
             value={loadLb}
             onChange={(e) => setLoadLb(e.target.valueAsNumber || 0)}
-            className="w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm outline-none focus:border-slate-500 focus:ring-2 focus:ring-slate-200"
+            className="w-full min-w-0 rounded-md border border-slate-300 bg-white px-3 py-2 text-sm outline-none focus:border-slate-500 focus:ring-2 focus:ring-slate-200"
           />
         </label>
       </div>
