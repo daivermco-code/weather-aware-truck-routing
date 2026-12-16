@@ -19,7 +19,10 @@ NORTH_AMERICA = "-170,14,-50,72"
 
 
 def _place_label(props):
-    parts = [props.get("name"), props.get("city"), props.get("state"), props.get("countrycode")]
+    name = props.get("name")
+    if name and props.get("type") == "county" and "county" not in name.lower():
+        name = f"{name} County"
+    parts = [name, props.get("city"), props.get("state"), props.get("countrycode")]
     seen = []
     for part in parts:
         if part and part not in seen:
@@ -46,10 +49,14 @@ def geocode(request):
         except requests.RequestException:
             log.exception("Geocoding failed")
             return JsonResponse({"error": "Address search is unavailable right now."}, status=502)
-        results = []
+        results, labels = [], set()
         for feature in resp.json().get("features", []):
+            label = _place_label(feature["properties"])
+            if label in labels:
+                continue
+            labels.add(label)
             lon, lat = feature["geometry"]["coordinates"]
-            results.append({"label": _place_label(feature["properties"]), "lat": lat, "lon": lon})
+            results.append({"label": label, "lat": lat, "lon": lon})
         cache.set(key, results, 24 * 3600)
     return JsonResponse({"results": results})
 
