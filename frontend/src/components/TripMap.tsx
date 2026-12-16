@@ -57,12 +57,29 @@ function popupHtml(routeId: string, s: Sample) {
     </div>`
 }
 
-function truckElement(id: string) {
+const TRUCK_SELECTED =
+  'grid size-7 place-items-center rounded-full border-2 border-white bg-slate-900 text-xs font-bold text-white shadow-md'
+const TRUCK_OTHER =
+  'grid size-5 place-items-center rounded-full border border-slate-400 bg-white text-[10px] font-bold text-slate-900 shadow'
+const LABEL_SELECTED =
+  'cursor-pointer rounded-md border border-blue-700 bg-white px-1.5 py-0.5 text-[11px] font-semibold whitespace-nowrap text-blue-800 shadow-sm'
+const LABEL_OTHER =
+  'cursor-pointer rounded-md border border-slate-300 bg-white px-1.5 py-0.5 text-[11px] font-semibold whitespace-nowrap text-slate-700 shadow-sm'
+
+// MapLibre owns the marker element's classes, so the styled part is a child.
+function markerElement(text: string, title: string) {
   const el = document.createElement('div')
-  el.className =
-    'grid size-7 place-items-center rounded-full border-2 border-white bg-slate-900 text-xs font-bold text-white shadow-md'
-  el.textContent = id
-  el.title = `Route ${id} truck position`
+  const inner = document.createElement('div')
+  inner.textContent = text
+  el.title = title
+  el.append(inner)
+  return el
+}
+
+function endpointElement(className: string, title: string) {
+  const el = document.createElement('div')
+  el.className = className
+  el.title = title
   return el
 }
 
@@ -70,6 +87,8 @@ export default function TripMap({ plan, selectedId, heatVariable, heatHour, show
   const containerRef = useRef<HTMLDivElement>(null)
   const mapRef = useRef<MapLibreMap | null>(null)
   const trucksRef = useRef<Marker[]>([])
+  const labelsRef = useRef<Marker[]>([])
+  const endpointsRef = useRef<Marker[]>([])
   const selectRoute = useEffectEvent((id: string) => onSelect(id))
   const [ready, setReady] = useState(false)
   const [webgl2] = useState(() => Boolean(document.createElement('canvas').getContext('webgl2')))
@@ -144,6 +163,16 @@ export default function TripMap({ plan, selectedId, heatVariable, heatHour, show
         map.getCanvas().style.cursor = ''
         popup.remove()
       })
+      // A click (or a tap on a phone) keeps the details open.
+      map.on('click', 'samples', (e: MapLayerMouseEvent) => {
+        const feature = e.features?.[0]
+        if (!feature || feature.geometry.type !== 'Point') return
+        popup.remove()
+        new Popup({ offset: 10 })
+          .setLngLat(feature.geometry.coordinates as [number, number])
+          .setHTML(popupHtml(feature.properties.route, feature.properties.sample as Sample))
+          .addTo(map)
+      })
       map.on('click', 'routes', (e: MapLayerMouseEvent) => {
         const id = e.features?.[0]?.properties.id
         if (id) selectRoute(id)
@@ -165,8 +194,10 @@ export default function TripMap({ plan, selectedId, heatVariable, heatHour, show
     const map = mapRef.current
     if (!ready || !map) return
 
-    trucksRef.current.forEach((m) => m.remove())
-    trucksRef.current = []
+    for (const ref of [trucksRef, labelsRef, endpointsRef]) {
+      ref.current.forEach((m) => m.remove())
+      ref.current = []
+    }
     if (!plan) {
       for (const id of ['heat', 'routes', 'samples']) (map.getSource(id) as GeoJSONSource).setData(EMPTY)
       return
@@ -193,8 +224,27 @@ export default function TripMap({ plan, selectedId, heatVariable, heatHour, show
     })
 
     trucksRef.current = plan.routes.map((r) =>
-      new Marker({ element: truckElement(r.id) }).setLngLat(r.path[0]).addTo(map),
+      new Marker({ element: markerElement(r.id, `Route ${r.id} truck at this hour`) })
+        .setLngLat(r.path[0])
+        .addTo(map),
     )
+    // A label part-way along each route, where the routes have usually split apart.
+    labelsRef.current = plan.routes.map((r) => {
+      const hours = Math.floor(r.duration_s / 3600)
+      const minutes = Math.round((r.duration_s % 3600) / 60)
+      const el = markerElement(`${r.id} · ${hours} h ${minutes} m`, `Select route ${r.id}`)
+      el.addEventListener('click', () => selectRoute(r.id))
+      return new Marker({ element: el }).setLngLat(positionAt(r, r.duration_s * 0.45)).addTo(map)
+    })
+    const first = plan.routes[0].path
+    endpointsRef.current = [
+      new Marker({
+        element: endpointElement('size-3.5 rounded-full border-[3px] border-slate-900 bg-white', 'Origin'),
+      }).setLngLat(first[0]),
+      new Marker({
+        element: endpointElement('size-3.5 rounded-full border-2 border-white bg-slate-900', 'Destination'),
+      }).setLngLat(first[first.length - 1]),
+    ].map((m) => m.addTo(map))
 
     const bounds = new LngLatBounds()
     plan.routes.forEach((r) => r.path.forEach((p) => bounds.extend(p)))
@@ -215,8 +265,18 @@ export default function TripMap({ plan, selectedId, heatVariable, heatHour, show
     map.setPaintProperty('samples', 'circle-stroke-opacity', ['case', onSelected, 1, 0.35])
     map.setPaintProperty('samples', 'circle-radius', ['case', onSelected, 5.5, 3.5])
     map.setLayoutProperty('samples', 'circle-sort-key', ['case', onSelected, 1, 0])
-    trucksRef.current.forEach((m, i) => {
-      m.getElement().style.opacity = plan?.routes[i]?.id === selectedId ? '1' : '0.55'
+    plan?.routes.forEach((r, i) => {
+      const selected = r.id === selectedId
+      const truck = trucksRef.current[i]?.getElement()
+      const label = labelsRef.current[i]?.getElement()
+      if (truck?.firstElementChild) {
+        truck.firstElementChild.className = selected ? TRUCK_SELECTED : TRUCK_OTHER
+        truck.style.zIndex = selected ? '3' : '2'
+      }
+      if (label?.firstElementChild) {
+        label.firstElementChild.className = selected ? LABEL_SELECTED : LABEL_OTHER
+        label.style.zIndex = selected ? '1' : '0'
+      }
     })
   }, [ready, selectedId, plan])
 
@@ -236,9 +296,19 @@ export default function TripMap({ plan, selectedId, heatVariable, heatHour, show
   }, [plan, heatHour, ready])
 
   return (
-    <div ref={containerRef} className="h-full w-full">
+    <div
+      ref={containerRef}
+      role="region"
+      aria-label="Map of the routes, checkpoints and weather. The same data is in the checkpoint table."
+      className="relative h-full w-full"
+    >
       {!webgl2 && (
         <p className="p-6 text-sm text-red-700">The map needs WebGL2, which this browser does not support.</p>
+      )}
+      {webgl2 && !plan && (
+        <p className="pointer-events-none absolute inset-x-0 top-6 z-10 text-center text-sm text-slate-600">
+          Choose an origin and destination to see routes and weather.
+        </p>
       )}
     </div>
   )

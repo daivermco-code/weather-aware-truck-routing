@@ -54,13 +54,20 @@ export default function App() {
       <aside className="flex w-full shrink-0 flex-col border-slate-200 bg-slate-50 md:h-full md:w-[400px] md:overflow-y-auto md:border-r">
         <header className="px-5 pt-5">
           <h1 className="text-lg font-semibold tracking-tight">Weather-Aware Truck Routing</h1>
-          <p className="mt-0.5 text-xs text-slate-500">
+          <p className="mt-0.5 text-xs text-slate-600">
             Three routes, checked against the forecast for the hour the truck reaches each point.
           </p>
         </header>
 
         <section className="px-5 py-4">
           <TripForm loading={loading} onSubmit={run} onIntervalChange={changeInterval} />
+          <p role="status" className="sr-only">
+            {loading
+              ? 'Checking routes and weather'
+              : recommended
+                ? `Routes ready. Take route ${recommended.id}.`
+                : ''}
+          </p>
           {error && (
             <p role="alert" className="mt-3 rounded-md bg-red-50 px-3 py-2 text-sm text-red-800">
               {error}
@@ -80,11 +87,14 @@ export default function App() {
                 <h2 className="mb-1.5 text-xs font-medium text-slate-600">
                   Route {selected.id} checkpoints, every {plan.interval_mi} mi
                 </h2>
+                <p className="mb-1.5 text-xs text-slate-600">
+                  Hover or tap a dot on the map for the same details.
+                </p>
                 <SampleTable route={selected} />
               </div>
             )}
             {plan.routes.some((r) => r.source === 'osrm') && (
-              <p className="text-[11px] text-slate-500">
+              <p className="text-xs text-slate-600">
                 This trip is longer than the truck router allows, so routes come from OSRM&apos;s car profile.
               </p>
             )}

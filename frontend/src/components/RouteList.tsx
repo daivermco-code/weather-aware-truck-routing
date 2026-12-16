@@ -1,3 +1,4 @@
+import { memo } from 'react'
 import type { Plan, RouteOption } from '../api'
 import { LEVEL_COLORS, LEVELS, formatDuration, formatMiles, formatTime } from '../format'
 
@@ -24,7 +25,7 @@ function RiskBar({ route }: { route: RouteOption }) {
 function Stat({ label, value, warn }: { label: string; value: string; warn?: boolean }) {
   return (
     <div>
-      <dt className="text-[11px] text-slate-500">{label}</dt>
+      <dt className="text-[11px] text-slate-600">{label}</dt>
       <dd className={`font-semibold tabular-nums ${warn ? 'text-red-700' : 'text-slate-900'}`}>{value}</dd>
     </div>
   )
@@ -36,7 +37,7 @@ interface Props {
   onSelect: (id: string) => void
 }
 
-export default function RouteList({ plan, selectedId, onSelect }: Props) {
+function RouteList({ plan, selectedId, onSelect }: Props) {
   return (
     <div className="space-y-2">
       {plan.routes.map((route) => {
@@ -87,7 +88,8 @@ export default function RouteList({ plan, selectedId, onSelect }: Props) {
               )}
               <Stat label="Severe" value={formatMiles(s.severe_miles)} warn={s.severe_miles > 0} />
               <Stat label="High" value={formatMiles(s.high_miles)} />
-              <Stat label="Avg risk" value={`${s.average_risk.toFixed(2)} / 4`} />
+              <Stat label="Moderate" value={formatMiles(s.miles_by_level.Moderate)} />
+              <Stat label="Avg risk (0–4)" value={s.average_risk.toFixed(2)} />
             </dl>
           </div>
         )
@@ -96,19 +98,34 @@ export default function RouteList({ plan, selectedId, onSelect }: Props) {
   )
 }
 
-export function SampleTable({ route }: { route: RouteOption }) {
+export default memo(RouteList)
+
+export const SampleTable = memo(function SampleTable({ route }: { route: RouteOption }) {
   return (
     <div className="overflow-hidden rounded-lg border border-slate-200 bg-white">
       <div className="max-h-72 overflow-auto">
         <table className="w-full text-xs tabular-nums">
+          <caption className="sr-only">Checkpoints on route {route.id}</caption>
           <thead className="sticky top-0 bg-slate-50 text-left text-slate-500">
             <tr>
-              <th className="px-2 py-1.5 font-medium">Mile</th>
-              <th className="px-2 py-1.5 font-medium">ETA</th>
-              <th className="px-2 py-1.5 font-medium">Wind</th>
-              <th className="px-2 py-1.5 font-medium">Rain</th>
-              <th className="px-2 py-1.5 font-medium">Snow</th>
-              <th className="px-2 py-1.5 font-medium">Risk</th>
+              <th scope="col" className="px-2 py-1.5 font-medium">
+                Mile
+              </th>
+              <th scope="col" className="px-2 py-1.5 font-medium">
+                ETA
+              </th>
+              <th scope="col" className="px-2 py-1.5 font-medium">
+                Wind
+              </th>
+              <th scope="col" className="px-2 py-1.5 font-medium">
+                Rain
+              </th>
+              <th scope="col" className="px-2 py-1.5 font-medium">
+                Snow
+              </th>
+              <th scope="col" className="px-2 py-1.5 font-medium">
+                Risk
+              </th>
             </tr>
           </thead>
           <tbody>
@@ -123,6 +140,7 @@ export function SampleTable({ route }: { route: RouteOption }) {
                   <span className="inline-flex items-center gap-1">
                     <span className="size-2 rounded-full" style={{ background: LEVEL_COLORS[s.level] }} />
                     {s.level}
+                    {s.cause && <span className="text-slate-500">· {s.cause}</span>}
                   </span>
                 </td>
               </tr>
@@ -132,7 +150,7 @@ export function SampleTable({ route }: { route: RouteOption }) {
       </div>
     </div>
   )
-}
+})
 
 export function LevelLegend() {
   return (
