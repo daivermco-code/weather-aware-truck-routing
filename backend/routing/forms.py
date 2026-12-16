@@ -27,7 +27,6 @@ class PlanForm(forms.Form):
     def clean(self):
         data = super().clean()
         keys = ("origin_lat", "origin_lon", "destination_lat", "destination_lon")
-        if all(k in data for k in keys):
-            if haversine_mi(*(data[k] for k in keys)) < 5:
-                raise forms.ValidationError("Origin and destination are too close together.")
+        if all(k in data for k in keys) and haversine_mi(*(data[k] for k in keys)) < 5:
+            raise forms.ValidationError("Origin and destination are too close together.")
         return data

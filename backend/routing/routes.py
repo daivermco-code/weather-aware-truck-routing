@@ -54,9 +54,7 @@ def _get_json(method, url, **kwargs):
 
 def _spread_time(coords, start, end, total_s, seconds):
     """Spread `total_s` over coords[start..end] in proportion to distance."""
-    lengths = [
-        haversine_mi(*coords[i], *coords[i + 1]) for i in range(start, end)
-    ]
+    lengths = [haversine_mi(*coords[i], *coords[i + 1]) for i in range(start, end)]
     path = sum(lengths)
     for offset, length in enumerate(lengths):
         share = length / path if path else 1 / len(lengths)

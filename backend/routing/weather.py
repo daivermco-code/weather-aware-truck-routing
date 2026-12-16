@@ -8,7 +8,7 @@ makes repeat searches (for example switching the sample interval) cheap.
 import logging
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 import requests
 from django.conf import settings
@@ -37,7 +37,7 @@ class Forecast:
 
 
 def _hour_param(ts):
-    return datetime.fromtimestamp(ts, tz=timezone.utc).strftime("%Y-%m-%dT%H:%M")
+    return datetime.fromtimestamp(ts, tz=UTC).strftime("%Y-%m-%dT%H:%M")
 
 
 def _fetch_chunk(points, start, hours):
@@ -59,7 +59,9 @@ def _fetch_chunk(points, start, hours):
     if resp.status_code == 429:
         raise WeatherError("The free weather API is rate limiting us. Wait a minute and try again.")
     if resp.status_code != 200:
-        reason = resp.json().get("reason", "") if resp.headers.get("content-type", "").startswith("application/json") else ""
+        reason = (
+            resp.json().get("reason", "") if resp.headers.get("content-type", "").startswith("application/json") else ""
+        )
         raise WeatherError(f"Weather service returned {resp.status_code}. {reason}".strip())
 
     data = resp.json()
@@ -74,7 +76,7 @@ def _fetch_chunk(points, start, hours):
             Forecast(
                 wind_mph=[v or 0.0 for v in h["wind_speed_10m"]],
                 gust_mph=[v or 0.0 for v in h["wind_gusts_10m"]],
-                rain_in=[(r or 0.0) + (s or 0.0) for r, s in zip(h["rain"], h["showers"])],
+                rain_in=[(r or 0.0) + (s or 0.0) for r, s in zip(h["rain"], h["showers"], strict=True)],
                 snow_in=[v or 0.0 for v in h["snowfall"]],
             )
         )
@@ -102,8 +104,9 @@ def get_forecasts(points, start, hours):
     if chunks:
         log.info("Fetching weather for %d cells (%d cached)", len(missing), len(result))
         with ThreadPoolExecutor(max_workers=4) as pool:
-            for chunk, forecasts in zip(chunks, pool.map(lambda c: _fetch_chunk(c, start, hours), chunks)):
-                for p, f in zip(chunk, forecasts):
+            fetched = pool.map(lambda c: _fetch_chunk(c, start, hours), chunks)
+            for chunk, forecasts in zip(chunks, fetched, strict=True):
+                for p, f in zip(chunk, forecasts, strict=True):
                     result[p] = f
                     cache.set(_key(p, start, hours), f, CACHE_SECONDS)
     return result

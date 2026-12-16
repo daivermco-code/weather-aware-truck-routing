@@ -41,7 +41,7 @@ def _why(scores, best):
         "Lowest average risk",
         "Same risk as the others and the fastest",
     ]
-    for reason, a, b in zip(reasons, scores[best].sort_key(), runner_up.sort_key()):
+    for reason, a, b in zip(reasons, scores[best].sort_key(), runner_up.sort_key(), strict=True):
         if a != b:
             return reason
     return "Routes are tied; picked the first."
@@ -79,10 +79,10 @@ def plan_trip(origin, destination, departure, load_lb, interval_mi):
     longest = max(r.duration_s for r in routes)
     hours = max(HEATMAP_HOURS, math.ceil((departure_ts + longest - start) / 3600)) + 1
     forecasts = get_forecasts(centers, start, hours)
-    weather_by_cell = {cell: forecasts[center] for cell, center in zip(cells, centers)}
+    weather_by_cell = {cell: forecasts[center] for cell, center in zip(cells, centers, strict=True)}
 
     payloads, scores = [], []
-    for route_id, route in zip(ROUTE_IDS, routes):
+    for route_id, route in zip(ROUTE_IDS, routes, strict=False):
         samples, segments = [], []
         for s in sample_route(route.coords, route.seconds, interval_mi):
             eta = departure_ts + s.seconds

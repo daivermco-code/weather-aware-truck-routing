@@ -17,11 +17,16 @@ L, M, H, S, NT = Level.LOW, Level.MODERATE, Level.HIGH, Level.SEVERE, Level.NO_T
 class WindTableTests(SimpleTestCase):
     def test_band_edges(self):
         cases = [
-            (0, L), (24.9, L),
-            (25, M), (34.9, M),
-            (35, H), (44.9, H),
-            (45, S), (54.9, S),
-            (55, NT), (80, NT),
+            (0, L),
+            (24.9, L),
+            (25, M),
+            (34.9, M),
+            (35, H),
+            (44.9, H),
+            (45, S),
+            (54.9, S),
+            (55, NT),
+            (80, NT),
         ]
         for mph, expected in cases:
             with self.subTest(mph=mph):
@@ -31,10 +36,14 @@ class WindTableTests(SimpleTestCase):
 class RainTableTests(SimpleTestCase):
     def test_band_edges(self):
         cases = [
-            (0, L), (0.09, L),
-            (0.10, M), (0.24, M),
-            (0.25, H), (0.49, H),
-            (0.50, S), (1.00, S),
+            (0, L),
+            (0.09, L),
+            (0.10, M),
+            (0.24, M),
+            (0.25, H),
+            (0.49, H),
+            (0.50, S),
+            (1.00, S),
             (1.01, NT),
         ]
         for rate, expected in cases:
@@ -45,10 +54,14 @@ class RainTableTests(SimpleTestCase):
 class SnowTableTests(SimpleTestCase):
     def test_band_edges(self):
         cases = [
-            (0, L), (0.49, L),
-            (0.5, M), (0.99, M),
-            (1.0, H), (1.99, H),
-            (2.0, S), (3.0, S),
+            (0, L),
+            (0.49, L),
+            (0.5, M),
+            (0.99, M),
+            (1.0, H),
+            (1.99, H),
+            (2.0, S),
+            (3.0, S),
             (3.01, NT),
         ]
         for rate, expected in cases:

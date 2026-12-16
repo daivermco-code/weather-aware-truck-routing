@@ -1,3 +1,4 @@
+import itertools
 import math
 from dataclasses import dataclass
 
@@ -14,7 +15,7 @@ def haversine_mi(lat1, lon1, lat2, lon2):
 
 def cumulative_miles(coords):
     total = [0.0]
-    for (lat1, lon1), (lat2, lon2) in zip(coords, coords[1:]):
+    for (lat1, lon1), (lat2, lon2) in itertools.pairwise(coords):
         total.append(total[-1] + haversine_mi(lat1, lon1, lat2, lon2))
     return total
 
@@ -82,7 +83,7 @@ def sample_route(coords, seconds, interval_mi):
 def thin(coords, seconds, min_mi=0.5):
     """Drop points closer than `min_mi` to the last kept one, for drawing."""
     kept_c, kept_s = [coords[0]], [seconds[0]]
-    for c, s in zip(coords[1:-1], seconds[1:-1]):
+    for c, s in zip(coords[1:-1], seconds[1:-1], strict=True):
         if haversine_mi(*kept_c[-1], *c) >= min_mi:
             kept_c.append(c)
             kept_s.append(s)
@@ -104,7 +105,7 @@ def corridor_cells(routes_coords, size, ring=1):
     touched = set()
     step = size / 3
     for coords in routes_coords:
-        for (lat1, lon1), (lat2, lon2) in zip(coords, coords[1:]):
+        for (lat1, lon1), (lat2, lon2) in itertools.pairwise(coords):
             n = max(1, math.ceil(max(abs(lat2 - lat1), abs(lon2 - lon1)) / step))
             for k in range(n + 1):
                 t = k / n

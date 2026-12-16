@@ -22,7 +22,7 @@ class PolylineTests(SimpleTestCase):
         # Example from Google's polyline docs, at precision 5.
         coords = decode_polyline("_p~iF~ps|U_ulLnnqC_mqNvxq`@", precision=5)
         expected = [(38.5, -120.2), (40.7, -120.95), (43.252, -126.453)]
-        for got, want in zip(coords, expected):
+        for got, want in zip(coords, expected, strict=True):
             self.assertAlmostEqual(got[0], want[0])
             self.assertAlmostEqual(got[1], want[1])
 

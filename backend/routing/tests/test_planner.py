@@ -1,5 +1,5 @@
 import json
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from unittest.mock import patch
 
 from django.test import SimpleTestCase
@@ -8,7 +8,7 @@ from routing.planner import plan_trip
 from routing.routes import Route
 from routing.weather import Forecast
 
-DEPARTURE = datetime(2026, 12, 18, 14, 20, tzinfo=timezone.utc)
+DEPARTURE = datetime(2026, 12, 18, 14, 20, tzinfo=UTC)
 
 
 def straight_route(lon, hours, name):
@@ -33,8 +33,9 @@ def fake_forecasts(windy_lon=None, windy_from_hour=0):
 
 class PlannerTests(SimpleTestCase):
     def plan(self, routes, forecasts, load_lb=20_000):
-        with patch("routing.planner.find_routes", return_value=routes), patch(
-            "routing.planner.get_forecasts", side_effect=forecasts
+        with (
+            patch("routing.planner.find_routes", return_value=routes),
+            patch("routing.planner.get_forecasts", side_effect=forecasts),
         ):
             return plan_trip((30, -97), (32, -97), DEPARTURE, load_lb, 25)
 
@@ -80,7 +81,7 @@ class PlanViewTests(SimpleTestCase):
             "origin_lon": -97,
             "destination_lat": 32,
             "destination_lon": -97,
-            "departure": (datetime.now(timezone.utc) + timedelta(hours=1)).isoformat(),
+            "departure": (datetime.now(UTC) + timedelta(hours=1)).isoformat(),
             "load_lb": 30_000,
             "interval_mi": 25,
         }
@@ -99,8 +100,9 @@ class PlanViewTests(SimpleTestCase):
 
     def test_valid_request_returns_routes(self):
         routes = [straight_route(-97.0, 3, "fast")]
-        with patch("routing.planner.find_routes", return_value=routes), patch(
-            "routing.planner.get_forecasts", side_effect=fake_forecasts()
+        with (
+            patch("routing.planner.find_routes", return_value=routes),
+            patch("routing.planner.get_forecasts", side_effect=fake_forecasts()),
         ):
             resp = self.post()
         self.assertEqual(resp.status_code, 200)
