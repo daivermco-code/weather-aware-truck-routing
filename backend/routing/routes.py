@@ -150,6 +150,7 @@ def osrm_routes(origin, destination, via=None):
         "overview": "full",
         "geometries": "geojson",
         "annotations": "duration",
+        "steps": "true",  # without steps the leg summaries (road names) come back empty
         "alternatives": "false" if via else str(WANTED),
     }
     data = _get_json("GET", f"{OSRM_URL}/{path}", params=params)
