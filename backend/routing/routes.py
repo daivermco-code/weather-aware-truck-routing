@@ -14,6 +14,7 @@ from dataclasses import dataclass
 
 import requests
 from django.conf import settings
+from django.core.cache import cache
 
 from .geo import decode_polyline, haversine_mi, route_overlap
 
@@ -21,13 +22,15 @@ log = logging.getLogger(__name__)
 
 VALHALLA_URL = "https://valhalla1.openstreetmap.de/route"
 OSRM_URL = "https://router.project-osrm.org/route/v1/driving"
-TIMEOUT = 30
+# (connect, read) seconds; the worst case still fits in the function time limit.
+TIMEOUT = (5, 20)
 WANTED = 3
+ROUTE_CACHE_SECONDS = 3600
 DETOUR_OFFSETS = (0.2, -0.2, 0.35, -0.35)
 
 
 class RoutingError(Exception):
-    pass
+    """Carries a message that is safe to show the user."""
 
 
 @dataclass
@@ -45,10 +48,15 @@ def _get_json(method, url, **kwargs):
     try:
         resp = requests.request(method, url, headers=headers, timeout=TIMEOUT, **kwargs)
     except requests.RequestException as exc:
-        raise RoutingError(f"Routing service unreachable: {exc.__class__.__name__}") from exc
-    data = resp.json() if resp.headers.get("content-type", "").startswith("application/json") else {}
-    if resp.status_code != 200:
-        raise RoutingError(data.get("error") or data.get("message") or f"Routing service returned {resp.status_code}")
+        log.warning("Routing request to %s failed: %r", url, exc)
+        raise RoutingError("The routing service is not responding. Try again in a moment.") from exc
+    try:
+        data = resp.json()
+    except ValueError:
+        data = None
+    if resp.status_code != 200 or not isinstance(data, dict):
+        log.warning("Routing service %s returned %s: %.300s", url, resp.status_code, resp.text)
+        raise RoutingError("No route found between these places.")
     return data
 
 
@@ -106,8 +114,33 @@ def valhalla_routes(origin, destination, via=None):
     if not via:
         body["alternates"] = WANTED - 1
     data = _get_json("POST", VALHALLA_URL, json=body)
-    trips = [data["trip"]] + [alt["trip"] for alt in data.get("alternates", [])]
-    return [_parse_valhalla_trip(t) for t in trips]
+    try:
+        trips = [data["trip"]] + [alt["trip"] for alt in data.get("alternates", [])]
+        return [_parse_valhalla_trip(t) for t in trips]
+    except (KeyError, TypeError, IndexError) as exc:
+        log.warning("Unexpected Valhalla response: %r", exc)
+        raise RoutingError("The routing service sent an unexpected response.") from exc
+
+
+def _parse_osrm_route(r):
+    coords = [(lat, lon) for lon, lat in r["geometry"]["coordinates"]]
+    durations = [d for leg in r["legs"] for d in leg["annotation"]["duration"]]
+    if len(durations) == len(coords) - 1:
+        seconds = [0.0]
+        for d in durations:
+            seconds.append(seconds[-1] + d)
+    else:
+        seconds = [0.0] * len(coords)
+        _spread_time(coords, 0, len(coords) - 1, r["duration"], seconds)
+    names = [name for leg in r["legs"] for name in leg["summary"].split(", ") if name]
+    return Route(
+        coords=coords,
+        seconds=seconds,
+        distance_mi=r["distance"] / 1609.344,
+        duration_s=r["duration"],
+        name=" / ".join(names[:2]),
+        source="osrm",
+    )
 
 
 def osrm_routes(origin, destination, via=None):
@@ -121,30 +154,13 @@ def osrm_routes(origin, destination, via=None):
     }
     data = _get_json("GET", f"{OSRM_URL}/{path}", params=params)
     if data.get("code") != "Ok":
-        raise RoutingError(data.get("message") or "No route found")
-    routes = []
-    for r in data["routes"]:
-        coords = [(lat, lon) for lon, lat in r["geometry"]["coordinates"]]
-        durations = [d for leg in r["legs"] for d in leg["annotation"]["duration"]]
-        if len(durations) == len(coords) - 1:
-            seconds = [0.0]
-            for d in durations:
-                seconds.append(seconds[-1] + d)
-        else:
-            seconds = [0.0] * len(coords)
-            _spread_time(coords, 0, len(coords) - 1, r["duration"], seconds)
-        names = ", ".join(leg["summary"] for leg in r["legs"] if leg["summary"])
-        routes.append(
-            Route(
-                coords=coords,
-                seconds=seconds,
-                distance_mi=r["distance"] / 1609.344,
-                duration_s=r["duration"],
-                name=" / ".join(names.split(", ")[:2]),
-                source="osrm",
-            )
-        )
-    return routes
+        log.warning("OSRM returned %s: %s", data.get("code"), data.get("message"))
+        raise RoutingError("No route found between these places.")
+    try:
+        return [_parse_osrm_route(r) for r in data["routes"]]
+    except (KeyError, TypeError, IndexError) as exc:
+        log.warning("Unexpected OSRM response: %r", exc)
+        raise RoutingError("The routing service sent an unexpected response.") from exc
 
 
 def _detour_point(origin, destination, offset):
@@ -186,7 +202,16 @@ def _detours(provider, origin, destination, routes):
 
 
 def find_routes(origin, destination):
-    """Up to three different routes, fastest first."""
+    """Up to three different routes, fastest first. Cached for an hour."""
+    key = "routes:{:.4f},{:.4f}:{:.4f},{:.4f}".format(*origin, *destination)
+    routes = cache.get(key)
+    if routes is None:
+        routes = _find_routes(origin, destination)
+        cache.set(key, routes, ROUTE_CACHE_SECONDS)
+    return routes
+
+
+def _find_routes(origin, destination):
     try:
         provider = valhalla_routes
         routes = provider(origin, destination)

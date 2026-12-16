@@ -1,5 +1,6 @@
 import json
 import logging
+from urllib.parse import quote
 
 import requests
 from django.conf import settings
@@ -30,12 +31,24 @@ def _place_label(props):
     return ", ".join(seen)
 
 
+def _parse_places(data):
+    results, labels = [], set()
+    for feature in data.get("features", []):
+        label = _place_label(feature["properties"])
+        if label in labels:
+            continue
+        labels.add(label)
+        lon, lat = feature["geometry"]["coordinates"]
+        results.append({"label": label, "lat": lat, "lon": lon})
+    return results
+
+
 @require_GET
 def geocode(request):
-    query = request.GET.get("q", "").strip()
+    query = request.GET.get("q", "").strip()[:200]
     if len(query) < 3:
         return JsonResponse({"results": []})
-    key = f"geo:{query.lower()}"
+    key = f"geo:{quote(query.lower())}"
     results = cache.get(key)
     if results is None:
         try:
@@ -43,20 +56,13 @@ def geocode(request):
                 PHOTON_URL,
                 params={"q": query, "limit": 6, "lang": "en", "bbox": NORTH_AMERICA},
                 headers={"User-Agent": settings.HTTP_USER_AGENT},
-                timeout=10,
+                timeout=(5, 10),
             )
             resp.raise_for_status()
-        except requests.RequestException:
+            results = _parse_places(resp.json())
+        except (requests.RequestException, ValueError, KeyError, TypeError):
             log.exception("Geocoding failed")
             return JsonResponse({"error": "Address search is unavailable right now."}, status=502)
-        results, labels = [], set()
-        for feature in resp.json().get("features", []):
-            label = _place_label(feature["properties"])
-            if label in labels:
-                continue
-            labels.add(label)
-            lon, lat = feature["geometry"]["coordinates"]
-            results.append({"label": label, "lat": lat, "lon": lon})
         cache.set(key, results, 24 * 3600)
     return JsonResponse({"results": results})
 
@@ -65,7 +71,7 @@ def geocode(request):
 def plan(request):
     try:
         data = json.loads(request.body)
-    except json.JSONDecodeError:
+    except ValueError:  # bad JSON or bad UTF-8
         return JsonResponse({"error": "Request body must be JSON."}, status=400)
     form = PlanForm(data if isinstance(data, dict) else {})
     if not form.is_valid():

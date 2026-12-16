@@ -19,7 +19,7 @@ log = logging.getLogger(__name__)
 URL = "https://api.open-meteo.com/v1/forecast"
 CHUNK = 100
 CACHE_SECONDS = 30 * 60
-TIMEOUT = 30
+TIMEOUT = (5, 20)  # (connect, read) seconds
 
 
 class WeatherError(Exception):
@@ -55,32 +55,36 @@ def _fetch_chunk(points, start, hours):
     try:
         resp = requests.get(URL, params=params, timeout=TIMEOUT, headers={"User-Agent": settings.HTTP_USER_AGENT})
     except requests.RequestException as exc:
-        raise WeatherError(f"Weather service unreachable: {exc.__class__.__name__}") from exc
+        log.warning("Open-Meteo request failed: %r", exc)
+        raise WeatherError("The weather service is not responding. Try again in a moment.") from exc
     if resp.status_code == 429:
         raise WeatherError("The free weather API is rate limiting us. Wait a minute and try again.")
     if resp.status_code != 200:
-        reason = (
-            resp.json().get("reason", "") if resp.headers.get("content-type", "").startswith("application/json") else ""
-        )
-        raise WeatherError(f"Weather service returned {resp.status_code}. {reason}".strip())
+        log.warning("Open-Meteo returned %s: %.300s", resp.status_code, resp.text)
+        raise WeatherError("The weather service returned an error. Try again in a moment.")
 
-    data = resp.json()
-    if isinstance(data, dict):
-        data = [data]
-    forecasts = []
-    for item in data:
-        h = item["hourly"]
-        if len(h["time"]) != hours or h["time"][0] != start:
-            raise WeatherError("Weather service returned an unexpected time range.")
-        forecasts.append(
-            Forecast(
-                wind_mph=[v or 0.0 for v in h["wind_speed_10m"]],
-                gust_mph=[v or 0.0 for v in h["wind_gusts_10m"]],
-                rain_in=[(r or 0.0) + (s or 0.0) for r, s in zip(h["rain"], h["showers"], strict=True)],
-                snow_in=[v or 0.0 for v in h["snowfall"]],
-            )
-        )
+    try:
+        data = resp.json()
+        items = [data] if isinstance(data, dict) else data
+        forecasts = [_parse_item(item, start, hours) for item in items]
+    except (ValueError, KeyError, TypeError) as exc:
+        log.warning("Unexpected Open-Meteo response: %r", exc)
+        raise WeatherError("The weather service sent an unexpected response.") from exc
+    if len(forecasts) != len(points):
+        raise WeatherError("The weather service sent an unexpected response.")
     return forecasts
+
+
+def _parse_item(item, start, hours):
+    h = item["hourly"]
+    if len(h["time"]) != hours or h["time"][0] != start:
+        raise ValueError("unexpected time range")
+    return Forecast(
+        wind_mph=[v or 0.0 for v in h["wind_speed_10m"]],
+        gust_mph=[v or 0.0 for v in h["wind_gusts_10m"]],
+        rain_in=[(r or 0.0) + (s or 0.0) for r, s in zip(h["rain"], h["showers"], strict=True)],
+        snow_in=[v or 0.0 for v in h["snowfall"]],
+    )
 
 
 def _key(point, start, hours):
