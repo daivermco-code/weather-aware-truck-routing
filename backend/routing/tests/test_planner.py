@@ -43,13 +43,13 @@ class PlannerTests(SimpleTestCase):
         routes = [straight_route(-97.0, 3, "fast"), straight_route(-99.0, 4, "slow")]
         result = self.plan(routes, fake_forecasts())
         self.assertEqual(result["recommended"], "A")
-        self.assertEqual(result["why"], "Same risk as the others and the fastest")
+        self.assertEqual(result["why"], "Same risk as B but faster")
 
     def test_wind_on_the_fast_route_moves_the_recommendation(self):
         routes = [straight_route(-97.0, 3, "fast"), straight_route(-99.0, 4, "slow")]
         result = self.plan(routes, fake_forecasts(windy_lon=-97.0), load_lb=42_000)
         self.assertEqual(result["recommended"], "B")
-        self.assertEqual(result["why"], "Fewest Severe miles")
+        self.assertEqual(result["why"], "Fewer Severe miles than A")
         fast = result["routes"][0]
         self.assertTrue(all(s["level"] == "Severe" for s in fast["samples"]))
         self.assertEqual(fast["samples"][0]["cause"], "wind")
@@ -64,6 +64,13 @@ class PlannerTests(SimpleTestCase):
             hours_after_start = (s["eta"] - DEPARTURE.replace(minute=0).timestamp()) / 3600
             expected = "High" if hours_after_start > 1 else "Low"
             self.assertEqual(s["level"], expected, s)
+
+    def test_reason_is_given_against_each_other_route(self):
+        # B is calm but slow, C is calm and slower still, A is fast but windy.
+        routes = [straight_route(-97.0, 3, "fast"), straight_route(-99.0, 4, "slow"), straight_route(-101.0, 5, "")]
+        result = self.plan(routes, fake_forecasts(windy_lon=-97.0), load_lb=0)
+        self.assertEqual(result["recommended"], "B")
+        self.assertEqual(result["why"], "Fewer High miles than A; same risk as C but faster")
 
     def test_heatmap_has_49_hours_per_cell(self):
         result = self.plan([straight_route(-97.0, 3, "fast")], fake_forecasts())

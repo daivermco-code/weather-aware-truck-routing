@@ -29,22 +29,29 @@ def _grid(routes):
     return size, cells
 
 
-def _why(scores, best):
-    others = [s for i, s in enumerate(scores) if i != best]
-    if not others:
+# How the best route beats another one, by the first criterion where they differ.
+WHY = (
+    "fewer No Travel miles than {}",
+    "fewer Severe miles than {}",
+    "fewer High miles than {}",
+    "lower average risk than {}",
+    "same risk as {} but faster",
+)
+
+
+def _why(scores, best, ids):
+    """Plain-English reason the best route beats each of the others."""
+    reasons = {}
+    for i, score in enumerate(scores):
+        if i == best:
+            continue
+        pairs = zip(WHY, scores[best].sort_key(), score.sort_key(), strict=True)
+        reason = next((r for r, a, b in pairs if a != b), "tied with {}")
+        reasons.setdefault(reason, []).append(ids[i])
+    if not reasons:
         return "Only route found"
-    runner_up = min(others, key=lambda s: s.sort_key())
-    reasons = [
-        "Fewest No Travel miles",
-        "Fewest Severe miles",
-        "Fewest High miles",
-        "Lowest average risk",
-        "Same risk as the others and the fastest",
-    ]
-    for reason, a, b in zip(reasons, scores[best].sort_key(), runner_up.sort_key(), strict=True):
-        if a != b:
-            return reason
-    return "Routes are tied; picked the first"
+    text = "; ".join(r.format(" and ".join(route_ids)) for r, route_ids in reasons.items())
+    return text[0].upper() + text[1:]
 
 
 def _route_payload(route_id, route, samples, score):
@@ -137,7 +144,7 @@ def plan_trip(origin, destination, departure, load_lb, interval_mi):
         "load_lb": load_lb,
         "interval_mi": interval_mi,
         "recommended": payloads[best]["id"],
-        "why": _why(scores, best),
+        "why": _why(scores, best, [p["id"] for p in payloads]),
         "levels": [lv.label for lv in Level],
         "routes": payloads,
         "heatmap": heatmap,
