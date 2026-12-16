@@ -133,11 +133,11 @@ export const SampleTable = memo(function SampleTable({ route }: { route: RouteOp
               <tr key={s.mile} className="border-t border-slate-100">
                 <td className="px-2 py-1">{Math.round(s.mile)}</td>
                 <td className="px-2 py-1 whitespace-nowrap">{formatTime(s.eta)}</td>
-                <td className="px-2 py-1">{Math.round(s.wind_mph)} mph</td>
+                <td className="px-2 py-1 whitespace-nowrap">{Math.round(s.wind_mph)} mph</td>
                 <td className="px-2 py-1">{s.rain_in_hr.toFixed(2)}"</td>
                 <td className="px-2 py-1">{s.snow_in_hr.toFixed(2)}"</td>
                 <td className="px-2 py-1">
-                  <span className="inline-flex items-center gap-1">
+                  <span className="inline-flex items-center gap-1 whitespace-nowrap">
                     <span className="size-2 rounded-full" style={{ background: LEVEL_COLORS[s.level] }} />
                     {s.level}
                     {s.cause && <span className="text-slate-500">· {s.cause}</span>}
