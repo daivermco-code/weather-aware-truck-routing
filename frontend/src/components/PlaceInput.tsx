@@ -15,6 +15,7 @@ export default function PlaceInput({ label, name, value, placeholder, onChange }
   const [results, setResults] = useState<Place[]>([])
   const [open, setOpen] = useState(false)
   const [active, setActive] = useState(0)
+  const [searchError, setSearchError] = useState('')
   const [shownValue, setShownValue] = useState(value)
 
   // When the parent picks a place (e.g. the first match on submit), show its label.
@@ -34,8 +35,12 @@ export default function PlaceInput({ label, name, value, placeholder, onChange }
         .then((places) => {
           setResults(places)
           setActive(0)
+          setSearchError('')
         })
-        .catch(() => {})
+        .catch((e: unknown) => {
+          if (!controller.signal.aborted)
+            setSearchError(e instanceof Error ? e.message : 'Address search failed.')
+        })
     }, 250)
     return () => {
       clearTimeout(timer)
@@ -78,8 +83,10 @@ export default function PlaceInput({ label, name, value, placeholder, onChange }
         type="text"
         autoComplete="off"
         role="combobox"
+        aria-autocomplete="list"
         aria-expanded={showList}
-        aria-controls={`${id}-list`}
+        aria-controls={showList ? `${id}-list` : undefined}
+        aria-activedescendant={showList ? `${id}-opt-${active}` : undefined}
         placeholder={placeholder}
         value={text}
         onChange={(e) => {
@@ -88,7 +95,7 @@ export default function PlaceInput({ label, name, value, placeholder, onChange }
           if (value) onChange(null)
         }}
         onFocus={() => setOpen(true)}
-        onBlur={() => setTimeout(() => setOpen(false), 150)}
+        onBlur={() => setOpen(false)}
         onKeyDown={onKeyDown}
         className="w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm outline-none focus:border-slate-500 focus:ring-2 focus:ring-slate-200"
       />
@@ -100,7 +107,8 @@ export default function PlaceInput({ label, name, value, placeholder, onChange }
         >
           {results.map((place, i) => (
             <li
-              key={`${place.lat},${place.lon}`}
+              key={place.label}
+              id={`${id}-opt-${i}`}
               role="option"
               aria-selected={i === active}
               onMouseDown={(e) => {
@@ -115,6 +123,7 @@ export default function PlaceInput({ label, name, value, placeholder, onChange }
           ))}
         </ul>
       )}
+      {searchError && <p className="mt-1 text-xs text-red-700">{searchError}</p>}
     </div>
   )
 }

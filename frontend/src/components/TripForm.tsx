@@ -35,15 +35,26 @@ export default function TripForm({ loading, onSubmit, onIntervalChange }: Props)
   const [loadLb, setLoadLb] = useState(42_000)
   const [intervalMi, setIntervalMi] = useState(25)
   const [error, setError] = useState('')
+  const [resolving, setResolving] = useState(false)
 
   async function handleSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
     setError('')
     const form = new FormData(e.currentTarget)
-    const [from, to] = await Promise.all([
-      resolve(origin, String(form.get('origin') ?? '')),
-      resolve(destination, String(form.get('destination') ?? '')),
-    ]).catch(() => [null, null])
+    setResolving(true)
+    let from: Place | null
+    let to: Place | null
+    try {
+      ;[from, to] = await Promise.all([
+        resolve(origin, String(form.get('origin') ?? '')),
+        resolve(destination, String(form.get('destination') ?? '')),
+      ])
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Address search failed.')
+      return
+    } finally {
+      setResolving(false)
+    }
     if (!from || !to) {
       setError('Pick the origin and destination from the suggestions.')
       return
@@ -119,11 +130,15 @@ export default function TripForm({ loading, onSubmit, onIntervalChange }: Props)
         </div>
       </fieldset>
 
-      {error && <p className="text-sm text-red-700">{error}</p>}
+      {error && (
+        <p role="alert" className="text-sm text-red-700">
+          {error}
+        </p>
+      )}
 
       <button
         type="submit"
-        disabled={loading}
+        disabled={loading || resolving}
         className="w-full rounded-md bg-slate-900 py-2.5 text-sm font-semibold text-white hover:bg-slate-800 disabled:cursor-wait disabled:opacity-70"
       >
         {loading ? 'Checking routes and weather…' : 'Find routes'}
