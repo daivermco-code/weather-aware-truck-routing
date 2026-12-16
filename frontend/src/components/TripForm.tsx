@@ -83,7 +83,7 @@ export default function TripForm({ loading, onSubmit, onIntervalChange }: Props)
             required
             value={departure}
             onChange={(e) => setDeparture(e.target.value)}
-            className="w-full min-w-0 rounded-md border border-slate-300 bg-white px-2 py-2 text-sm outline-none focus:border-slate-500 focus:ring-2 focus:ring-slate-200"
+            className="w-full min-w-0 rounded-md border border-slate-300 bg-white px-2 py-2 text-sm outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-200"
           />
         </label>
         <label className="block">
@@ -96,7 +96,7 @@ export default function TripForm({ loading, onSubmit, onIntervalChange }: Props)
             step={500}
             value={loadLb}
             onChange={(e) => setLoadLb(e.target.valueAsNumber || 0)}
-            className="w-full min-w-0 rounded-md border border-slate-300 bg-white px-3 py-2 text-sm outline-none focus:border-slate-500 focus:ring-2 focus:ring-slate-200"
+            className="w-full min-w-0 rounded-md border border-slate-300 bg-white px-3 py-2 text-sm outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-200"
           />
         </label>
       </div>
@@ -107,7 +107,7 @@ export default function TripForm({ loading, onSubmit, onIntervalChange }: Props)
           {INTERVALS.map((mi) => (
             <label
               key={mi}
-              className={`cursor-pointer rounded py-1.5 text-center has-focus-visible:ring-2 has-focus-visible:ring-slate-300 ${
+              className={`cursor-pointer rounded py-1.5 text-center has-focus-visible:ring-2 has-focus-visible:ring-blue-500 ${
                 intervalMi === mi
                   ? 'bg-slate-900 font-medium text-white'
                   : 'text-slate-700 hover:bg-slate-100'

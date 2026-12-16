@@ -97,12 +97,13 @@ export default function PlaceInput({ label, name, value, placeholder, onChange }
         onFocus={() => setOpen(true)}
         onBlur={() => setOpen(false)}
         onKeyDown={onKeyDown}
-        className="w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm outline-none focus:border-slate-500 focus:ring-2 focus:ring-slate-200"
+        className="w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-200"
       />
       {showList && (
         <ul
           id={`${id}-list`}
           role="listbox"
+          aria-label={`${label} suggestions`}
           className="absolute z-20 mt-1 max-h-64 w-full overflow-auto rounded-md border border-slate-200 bg-white py-1 text-sm shadow-lg"
         >
           {results.map((place, i) => (
@@ -123,7 +124,11 @@ export default function PlaceInput({ label, name, value, placeholder, onChange }
           ))}
         </ul>
       )}
-      {searchError && <p className="mt-1 text-xs text-red-700">{searchError}</p>}
+      {searchError && (
+        <p role="alert" className="mt-1 text-xs text-red-700">
+          {searchError}
+        </p>
+      )}
     </div>
   )
 }

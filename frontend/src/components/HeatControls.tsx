@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { memo, useEffect, useState } from 'react'
 import { formatTime } from '../format'
 import { HEAT_BANDS, type HeatVariable } from '../heat'
 
@@ -20,16 +20,7 @@ interface Props {
   onVisible: (visible: boolean) => void
 }
 
-export default function HeatControls({
-  start,
-  maxHour,
-  hour,
-  variable,
-  visible,
-  onHour,
-  onVariable,
-  onVisible,
-}: Props) {
+function HeatControls({ start, maxHour, hour, variable, visible, onHour, onVariable, onVisible }: Props) {
   const [playing, setPlaying] = useState(false)
 
   useEffect(() => {
@@ -65,7 +56,12 @@ export default function HeatControls({
           ))}
         </div>
         <label className="ml-auto flex items-center gap-1.5 text-xs text-slate-600">
-          <input type="checkbox" checked={visible} onChange={(e) => onVisible(e.target.checked)} />
+          <input
+            type="checkbox"
+            checked={visible}
+            onChange={(e) => onVisible(e.target.checked)}
+            className="size-4 accent-slate-900"
+          />
           Heatmap
         </label>
       </div>
@@ -88,29 +84,42 @@ export default function HeatControls({
             </svg>
           )}
         </button>
-        <input
-          type="range"
-          min={0}
-          max={maxHour}
-          value={hour}
-          onChange={(e) => onHour(e.target.valueAsNumber)}
-          aria-label="Forecast hour"
-          aria-valuetext={`${hour} hours after departure`}
-          className="h-2 flex-1 cursor-pointer accent-slate-900"
-        />
-        <div className="w-32 shrink-0 text-right text-xs leading-tight tabular-nums">
-          <div className="font-semibold">+{hour} h</div>
-          <div className="text-slate-500">{formatTime(start + hour * 3600)}</div>
+        <div className="flex-1">
+          <input
+            type="range"
+            min={0}
+            max={maxHour}
+            value={hour}
+            onChange={(e) => onHour(e.target.valueAsNumber)}
+            aria-label="Hours after departure"
+            aria-valuetext={`${hour} hours after departure, ${formatTime(start + hour * 3600)}`}
+            className="h-2 w-full cursor-pointer accent-slate-900"
+          />
+          <div className="flex justify-between text-[11px] text-slate-600" aria-hidden>
+            <span>0 h</span>
+            <span>{maxHour} h</span>
+          </div>
+        </div>
+        <div className="w-24 shrink-0 text-right leading-tight tabular-nums">
+          <div className="text-sm font-semibold">+{hour} h</div>
+          <div className="text-xs text-slate-600">{formatTime(start + hour * 3600)}</div>
         </div>
       </div>
 
-      <div className="mt-2 flex items-center gap-2 text-[11px] text-slate-600">
-        <span className="shrink-0">{title}</span>
-        <div className="flex flex-1">
+      <div className="mt-2 text-[11px] text-slate-600">
+        <div className="mb-1 flex justify-between gap-2">
+          <span className="font-medium text-slate-700">{title}</span>
+          <span>Letters on the map show each truck at this hour.</span>
+        </div>
+        <div className="flex h-2 overflow-hidden rounded-sm border border-slate-300">
           {bands.map((b) => (
-            <div key={b.from} className="flex-1">
-              <div className="h-2 border-y border-slate-200 first:border-l" style={{ background: b.color }} />
-              <div className="mt-0.5 truncate">{b.label}</div>
+            <div key={b.from} className="flex-1" style={{ background: b.color }} />
+          ))}
+        </div>
+        <div className="mt-0.5 flex text-[10px] leading-tight sm:text-[11px]">
+          {bands.map((b) => (
+            <div key={b.from} className="min-w-0 flex-1">
+              {b.label}
             </div>
           ))}
         </div>
@@ -118,3 +127,5 @@ export default function HeatControls({
     </div>
   )
 }
+
+export default memo(HeatControls)
