@@ -32,7 +32,7 @@ def _grid(routes):
 def _why(scores, best):
     others = [s for i, s in enumerate(scores) if i != best]
     if not others:
-        return "Only route found."
+        return "Only route found"
     runner_up = min(others, key=lambda s: s.sort_key())
     reasons = [
         "Fewest No Travel miles",
@@ -44,7 +44,7 @@ def _why(scores, best):
     for reason, a, b in zip(reasons, scores[best].sort_key(), runner_up.sort_key(), strict=True):
         if a != b:
             return reason
-    return "Routes are tied; picked the first."
+    return "Routes are tied; picked the first"
 
 
 def _route_payload(route_id, route, samples, score):
