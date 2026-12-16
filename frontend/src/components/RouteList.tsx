@@ -43,22 +43,28 @@ export default function RouteList({ plan, selectedId, onSelect }: Props) {
         const s = route.summary
         const selected = route.id === selectedId
         return (
-          <button
+          <div
             key={route.id}
-            type="button"
-            onClick={() => onSelect(route.id)}
-            aria-pressed={selected}
-            className={`block w-full rounded-lg border bg-white p-3 text-left transition ${
+            className={`relative rounded-lg border bg-white p-3 transition has-focus-visible:ring-2 has-focus-visible:ring-blue-500 ${
               selected ? 'border-slate-900 ring-1 ring-slate-900' : 'border-slate-200 hover:border-slate-400'
             }`}
           >
             <div className="flex items-center gap-2">
-              <span className="grid size-6 place-items-center rounded-full bg-slate-900 text-xs font-bold text-white">
-                {route.id}
-              </span>
-              <span className="min-w-0 flex-1 truncate text-sm font-medium">
-                {route.name ? `via ${route.name}` : `Route ${route.id}`}
-              </span>
+              {/* The button's ::after covers the card, so the whole card is clickable. */}
+              <button
+                type="button"
+                onClick={() => onSelect(route.id)}
+                aria-pressed={selected}
+                className="flex min-w-0 flex-1 items-center gap-2 text-left outline-none after:absolute after:inset-0 after:rounded-lg"
+              >
+                <span className="grid size-6 shrink-0 place-items-center rounded-full bg-slate-900 text-xs font-bold text-white">
+                  <span className="sr-only">Route </span>
+                  {route.id}
+                </span>
+                <span className="truncate text-sm font-medium">
+                  {route.name ? `via ${route.name}` : `Route ${route.id}`}
+                </span>
+              </button>
               {route.recommended && (
                 <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[11px] font-semibold text-emerald-800">
                   Recommended
@@ -83,7 +89,7 @@ export default function RouteList({ plan, selectedId, onSelect }: Props) {
               <Stat label="High" value={formatMiles(s.high_miles)} />
               <Stat label="Avg risk" value={`${s.average_risk.toFixed(2)} / 4`} />
             </dl>
-          </button>
+          </div>
         )
       })}
     </div>
