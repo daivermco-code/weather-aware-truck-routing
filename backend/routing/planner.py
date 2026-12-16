@@ -1,8 +1,15 @@
 """Puts routes, weather and risk together for one trip request.
 
-Weather is fetched once for a grid of cells around the routes. Route sample
-points read the cell they fall in at the hour the truck gets there, and the
-same grid feeds the heatmap, so the map and the route numbers always agree.
+Weather comes from two grids fetched in one call. Route samples read a fine
+grid (0.1 degree, about 7 miles, a bit wider on long trips) built from the
+sample points of every interval, so switching between 10, 25 and 50 miles
+needs no new weather. The heatmap uses a coarser grid around the whole
+corridor, because it covers far more ground and only has to show the big
+picture.
+
+Open-Meteo gives wind at each full hour and rain and snow as the total of the
+hour that ends at that timestamp. A truck passing at 14:20 reads the 14:00
+wind and the 14:00-15:00 rain and snow.
 """
 
 import math
@@ -12,21 +19,36 @@ from .risk import Level, point_risk, recommend, score_route
 from .routes import find_routes
 from .weather import get_forecasts
 
-# Cell sizes in degrees. Longer trips use bigger cells so one search stays
-# within the free weather API's limits.
-CELL_SIZES = (0.2, 0.25, 0.3, 0.4, 0.5, 0.6, 0.75, 1.0)
-MAX_CELLS = 350
+# Each location counts as one call against Open-Meteo's free limit of 600 per
+# minute, so the grids get coarser until they fit these caps.
+POINT_CELL_SIZE = 0.1
+POINT_MAX_CELLS = 220
+HEAT_CELL_SIZE = 0.25
+HEAT_MAX_CELLS = 180
+INTERVALS = (10, 25, 50)
 HEATMAP_HOURS = 48
 ROUTE_IDS = "ABC"
 
 
-def _grid(routes):
-    paths = [r.coords for r in routes]
-    for size in CELL_SIZES:
-        cells = corridor_cells(paths, size)
-        if len(cells) <= MAX_CELLS:
-            break
+def _fit(cells_for, size, limit):
+    """The first cell size, growing from `size`, whose grid has at most `limit` cells."""
+    while len(cells := cells_for(size)) > limit:
+        size = round(size * 1.1, 4)
     return size, cells
+
+
+def _point_cells(routes, size):
+    cells = set()
+    for route in routes:
+        for interval in INTERVALS:
+            cells.update(cell_of(s.lat, s.lon, size) for s in sample_route(route.coords, route.seconds, interval))
+    return sorted(cells)
+
+
+def hour_indices(eta, start):
+    """Forecast indices for a moment: nearest hour for wind, the hour it falls in for rain and snow."""
+    hours = (eta - start) / 3600
+    return math.floor(hours + 0.5), math.floor(hours) + 1
 
 
 def _beats(best, other, other_id):
@@ -39,7 +61,7 @@ def _beats(best, other, other_id):
     for name, mine, theirs in checks:
         if round(mine, 1) != round(theirs, 1):
             return f"fewer {name} than {other_id} ({mine:.0f} vs {theirs:.0f})"
-    if round(best.average_risk, 3) != round(other.average_risk, 3):
+    if round(best.average_risk, 2) != round(other.average_risk, 2):
         return f"lower average risk than {other_id} ({best.average_risk:.2f} vs {other.average_risk:.2f})"
     minutes = round((other.duration_s - best.duration_s) / 60)
     if minutes > 0:
@@ -81,25 +103,28 @@ def _route_payload(route_id, route, samples, score):
 def plan_trip(origin, destination, departure, load_lb, interval_mi):
     routes = find_routes(origin, destination)
 
-    size, cells = _grid(routes)
-    centers = [cell_center(c, size) for c in cells]
+    point_size, point_cells = _fit(lambda size: _point_cells(routes, size), POINT_CELL_SIZE, POINT_MAX_CELLS)
+    paths = [r.coords for r in routes]
+    heat_size, heat_cells = _fit(lambda size: corridor_cells(paths, size), HEAT_CELL_SIZE, HEAT_MAX_CELLS)
+    point_centers = {cell: cell_center(cell, point_size) for cell in point_cells}
+    heat_centers = [cell_center(cell, heat_size) for cell in heat_cells]
+
     departure_ts = departure.timestamp()
     start = int(departure_ts // 3600 * 3600)
     longest = max(r.duration_s for r in routes)
-    hours = max(HEATMAP_HOURS, math.ceil((departure_ts + longest - start) / 3600)) + 1
-    forecasts = get_forecasts(centers, start, hours)
-    weather_by_cell = {cell: forecasts[center] for cell, center in zip(cells, centers, strict=True)}
+    # The last rain index needed is the hour after the latest arrival, or the
+    # one after the last heatmap frame.
+    hours = max(HEATMAP_HOURS, math.floor((departure_ts + longest - start) / 3600)) + 2
+    forecasts = get_forecasts(list(dict.fromkeys([*point_centers.values(), *heat_centers])), start, hours)
 
     payloads, scores = [], []
     for route_id, route in zip(ROUTE_IDS, routes, strict=False):
         samples, segments = [], []
         for s in sample_route(route.coords, route.seconds, interval_mi):
             eta = departure_ts + s.seconds
-            # Open-Meteo values describe the hour ending at each timestamp,
-            # so a truck passing at 14:20 reads the 15:00 value.
-            hour = min(hours - 1, math.ceil((eta - start) / 3600))
-            wx = weather_by_cell[cell_of(s.lat, s.lon, size)]
-            risk = point_risk(wx.wind_mph[hour], wx.rain_in[hour], wx.snow_in[hour], load_lb)
+            wind_i, precip_i = hour_indices(eta, start)
+            wx = forecasts[point_centers[cell_of(s.lat, s.lon, point_size)]]
+            risk = point_risk(wx.wind_mph[wind_i], wx.rain_in[precip_i], wx.snow_in[precip_i], load_lb)
             segments.append((s.miles, risk.level))
             samples.append(
                 {
@@ -107,10 +132,10 @@ def plan_trip(origin, destination, departure, load_lb, interval_mi):
                     "lat": round(s.lat, 5),
                     "lon": round(s.lon, 5),
                     "eta": round(eta),
-                    "wind_mph": wx.wind_mph[hour],
-                    "gust_mph": wx.gust_mph[hour],
-                    "rain_in_hr": round(wx.rain_in[hour], 3),
-                    "snow_in_hr": round(wx.snow_in[hour], 3),
+                    "wind_mph": wx.wind_mph[wind_i],
+                    "gust_mph": wx.gust_mph[wind_i],
+                    "rain_in_hr": round(wx.rain_in[precip_i], 3),
+                    "snow_in_hr": round(wx.snow_in[precip_i], 3),
                     "level": risk.level.label,
                     "cause": risk.cause,
                 }
@@ -121,25 +146,27 @@ def plan_trip(origin, destination, departure, load_lb, interval_mi):
 
     best = recommend(scores)
     payloads[best]["recommended"] = True
-    heat_hours = range(HEATMAP_HOURS + 1)
+
+    # Frame h is the hour that starts h hours after the departure hour.
+    frames = range(HEATMAP_HOURS + 1)
     heatmap = {
-        "cell_size": size,
+        "cell_size": heat_size,
         "start": start,
         "hours": HEATMAP_HOURS + 1,
-        "cells": [[round(lat, 4), round(lon, 4)] for lat, lon in centers],
+        "cells": [[round(lat, 4), round(lon, 4)] for lat, lon in heat_centers],
         "risk": [],
         "wind": [],
         "rain": [],
         "snow": [],
     }
-    for cell in cells:
-        wx = weather_by_cell[cell]
+    for center in heat_centers:
+        wx = forecasts[center]
         heatmap["risk"].append(
-            [int(point_risk(wx.wind_mph[h], wx.rain_in[h], wx.snow_in[h], load_lb).level) for h in heat_hours]
+            [int(point_risk(wx.wind_mph[h], wx.rain_in[h + 1], wx.snow_in[h + 1], load_lb).level) for h in frames]
         )
-        heatmap["wind"].append([round(wx.wind_mph[h]) for h in heat_hours])
-        heatmap["rain"].append([round(wx.rain_in[h], 2) for h in heat_hours])
-        heatmap["snow"].append([round(wx.snow_in[h], 2) for h in heat_hours])
+        heatmap["wind"].append([round(wx.wind_mph[h]) for h in frames])
+        heatmap["rain"].append([round(wx.rain_in[h + 1], 2) for h in frames])
+        heatmap["snow"].append([round(wx.snow_in[h + 1], 2) for h in frames])
 
     return {
         "departure": round(departure_ts),

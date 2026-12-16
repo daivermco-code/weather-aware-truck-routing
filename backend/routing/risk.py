@@ -119,12 +119,13 @@ class RouteScore:
     def sort_key(self):
         # No Travel miles come first: a route the truck is not allowed to drive
         # should never win because it has fewer Severe miles. After that the
-        # order is the one in the spec.
+        # order is the one in the spec. Values are rounded as they are shown,
+        # so two routes that look tied on screen are decided by time.
         return (
             round(self.no_travel_miles, 1),
             round(self.severe_miles, 1),
             round(self.high_miles, 1),
-            round(self.average_risk, 3),
+            round(self.average_risk, 2),
             self.duration_s,
         )
 
